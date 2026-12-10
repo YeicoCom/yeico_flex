@@ -76,14 +76,9 @@ defmodule Flex.BackendExs do
         Log.trace("#{label} #{encoding} #{line}")
         loop(label)
 
-      {:io_request, from, reply_as, request} ->
-        send(from, {:io_reply, reply_as, {:error, :request}})
-        Log.warn(unexpected: request)
-        loop(label)
-
+      # any other message ends setup; clean reaps the node and the loop restarts
       unexpected ->
         Log.warn(unexpected: unexpected)
-        loop(label)
     end
   end
 
