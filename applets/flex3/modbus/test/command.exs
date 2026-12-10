@@ -4,6 +4,11 @@ test = fn cmd, line ->
   {:ok, %{cmd: ^cmd, get: _}} = Command.safe_parse(line)
 end
 
+decoded = fn cmd, line, raw, value ->
+  {:ok, %{cmd: ^cmd, get: get}} = Command.safe_parse(line)
+  ^value = get.(raw)
+end
+
 # digital command sweep
 test.({:ri, 1, 2, 3}, "s=1,a=2,c=rdi,d=3")
 test.({:rc, 1, 2, 3}, "s=1,a=2,c=rdo,d=3")
@@ -75,5 +80,38 @@ test.({:phr, 1, 0, [0xFFFD]}, "s=1,a=0,c=wro,d=-3,e=s16be")
 test.({:phr, 1, 0, [0xFDFF]}, "s=1,a=0,c=wro,d=-3,e=s16le")
 test.({:phr, 1, 0, [0x4059, 0x999A]}, "s=1,a=0,c=wro,d=3.4,e=f32be")
 test.({:phr, 1, 0, [0x999A, 0x4059]}, "s=1,a=0,c=wro,d=3.4,e=f32le")
+
+# several values, each encoding one group of registers
+f32 = 3.4000000953674316
+
+decoded.({:rir, 1, 0, 2}, "s=1,a=0,c=rri,d=2,e=none", [3, 4], [3, 4])
+decoded.({:rhr, 1, 0, 2}, "s=1,a=0,c=rro,d=2,e=none", [3, 4], [3, 4])
+test.({:phr, 1, 0, [3, 4]}, "s=1,a=0,c=wro,d=3:4,e=none")
+
+decoded.({:rir, 1, 0, 2}, "s=1,a=0,c=rri,d=2,e=u16be", [0x0003, 0x0004], [3, 4])
+decoded.({:rhr, 1, 0, 2}, "s=1,a=0,c=rro,d=2,e=u16be", [0x0003, 0x0004], [3, 4])
+test.({:phr, 1, 0, [0x0003, 0x0004]}, "s=1,a=0,c=wro,d=3:4,e=u16be")
+
+decoded.({:rir, 1, 0, 2}, "s=1,a=0,c=rri,d=2,e=u16le", [0x0300, 0x0400], [3, 4])
+decoded.({:rhr, 1, 0, 2}, "s=1,a=0,c=rro,d=2,e=u16le", [0x0300, 0x0400], [3, 4])
+test.({:phr, 1, 0, [0x0300, 0x0400]}, "s=1,a=0,c=wro,d=3:4,e=u16le")
+
+decoded.({:rir, 1, 0, 2}, "s=1,a=0,c=rri,d=2,e=s16be", [0xFFFD, 0x0004], [-3, 4])
+decoded.({:rhr, 1, 0, 2}, "s=1,a=0,c=rro,d=2,e=s16be", [0xFFFD, 0x0004], [-3, 4])
+test.({:phr, 1, 0, [0xFFFD, 0x0004]}, "s=1,a=0,c=wro,d=-3:4,e=s16be")
+
+decoded.({:rir, 1, 0, 2}, "s=1,a=0,c=rri,d=2,e=s16le", [0xFDFF, 0x0400], [-3, 4])
+decoded.({:rhr, 1, 0, 2}, "s=1,a=0,c=rro,d=2,e=s16le", [0xFDFF, 0x0400], [-3, 4])
+test.({:phr, 1, 0, [0xFDFF, 0x0400]}, "s=1,a=0,c=wro,d=-3:4,e=s16le")
+
+decoded.({:rir, 1, 0, 4}, "s=1,a=0,c=rri,d=2,e=f32be", [0x4059, 0x999A, 0x4059, 0x999A], [f32, f32])
+decoded.({:rhr, 1, 0, 4}, "s=1,a=0,c=rro,d=2,e=f32be", [0x4059, 0x999A, 0x4059, 0x999A], [f32, f32])
+
+test.({:phr, 1, 0, [0x4059, 0x999A, 0x4059, 0x999A]}, "s=1,a=0,c=wro,d=3.4:3.4,e=f32be")
+
+decoded.({:rir, 1, 0, 4}, "s=1,a=0,c=rri,d=2,e=f32le", [0x999A, 0x4059, 0x999A, 0x4059], [f32, f32])
+decoded.({:rhr, 1, 0, 4}, "s=1,a=0,c=rro,d=2,e=f32le", [0x999A, 0x4059, 0x999A, 0x4059], [f32, f32])
+
+test.({:phr, 1, 0, [0x999A, 0x4059, 0x999A, 0x4059]}, "s=1,a=0,c=wro,d=3.4:3.4,e=f32le")
 
 :ok
