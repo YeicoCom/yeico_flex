@@ -105,22 +105,30 @@ defmodule Flex.BackendApp do
     wait(name, :pang)
     into = IO.binstream(self(), :line)
     opts = [into: into, stderr_to_stdout: true, env: env, cd: Terminal.home()]
-    Api.async(fn -> MuonTrap.cmd(progname, args, opts) end)
+    task = Api.async(fn -> MuonTrap.cmd(progname, args, opts) end)
+    # normal exit does not kill a linked task, so the node would stay in epmd
+    clean(fn -> Api.kill(task) end)
     wait(name, :pong)
-    loop(name)
+    loop("#{name}.app")
   end
 
-  defp loop(name) do
+  defp loop(label) do
     receive do
       {:io_request, from, reply_as, {:put_chars, encoding, line}} ->
         send(from, {:io_reply, reply_as, :ok})
         line = :unicode.characters_to_binary(line, encoding, :utf8)
         line = line |> Api.printable() |> String.trim()
-        Log.trace("#{name}.app #{encoding} #{line}")
-        loop(name)
+        Log.trace("#{label} #{encoding} #{line}")
+        loop(label)
+
+      {:io_request, from, reply_as, request} ->
+        send(from, {:io_reply, reply_as, {:error, :request}})
+        Log.warn(unexpected: request)
+        loop(label)
 
       unexpected ->
         Log.warn(unexpected: unexpected)
+        loop(label)
     end
   end
 
