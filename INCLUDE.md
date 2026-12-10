@@ -2,9 +2,9 @@
 
 Map for agents. Read it before editing this repo or an applet that vendors this library.
 
-Flex 3 is an Elixir library plus a browser bundle that applets call. It compiles into the same node as the applet. It is a set of modules (`Flex.*`, `Modbus.*`), a loader script, and the CSS/JS those screens assign. It is not a Mix application and not its own OTP app.
+Flex 3 is an Elixir library plus a browser bundle that applets call. It compiles into the same node as the applet. It is a set of modules (`Flex.*`, `Modbus.*`) and scripts under `applets/flex3/`, plus the CSS/JS those screens assign. It is not a Mix application and not its own OTP app.
 
-The library is `flex3.sh`, `applets/flex3.exs`, `applets/static/flex3.css`, `applets/static/flex3.js`, and everything under `applets/flex3/`.
+The library a consumer calls is `flex3.sh`, `applets/static/flex3.css`, `applets/static/flex3.js`, and the modules and scripts inside `applets/flex3/`. `applets/flex3.exs` is not part of that call. It is an example applet: it loads the beams, runs `applets/flex3/**/test/*.exs`, and starts the tryouts under `applets/flex3/tryout/`. A consumer reads it, and those tryouts, to see call shapes. A consumer does not `Api.evalf` it and does not take its body as the integration. The consumer calls only the pieces it needs from `applets/flex3/` (`code.exs`, a `Flex.*` module, a `Modbus.*` module, a backend, the CSS/JS).
 
 Ignore version 1 and version 2. Leave them unread and unedited:
 
@@ -53,18 +53,28 @@ Edit the library in this repo. Then run `./flex3.sh update` in the consumer. Edi
 
 ## How an applet loads it
 
-The consumer applet names the loader as a terminal dependency. The CLI compiles and evaluates dependencies before the applet body. `make.exs` compiles every `applets/flex3/**/*.ex` into `applets/flex3/_build`. `flex3.exs` then runs.
+A consumer selects modules and scripts from `applets/flex3/`. It does not run `applets/flex3.exs`.
+
+`make.exs` compiles every `applets/flex3/**/*.ex` into `applets/flex3/_build`. The consumer puts those beams on the code path with `code.exs`, then calls the modules it wants. Checador's device applet loads the beams, exports one serial port, and runs its own services. Its cloud applet loads the beams, starts two `Flex.BackendExs` nodes, and registers `Flex.Login`. Neither one evaluates `flex3.exs`.
 
 ```elixir
 # deps: flex3.exs
 use Terminal
 
 Api.evalf("flex3/code.exs")
+
+Flex.SerialExport.new()
+|> Flex.SerialExport.set(tty: "/dev/ttyAMA2")
+|> Flex.SerialExport.set(bauds: 57600)
+|> Flex.SerialExport.set(port: 4041)
+|> Flex.SerialExport.run(rdms: 1_000, name: "sensor_tty")
 ```
 
-`applets/flex3/code.exs` appends `_build` to the code path and purges every module whose beam was loaded from that directory. The next call loads the beam `make.exs` just wrote. Consumers call `code.exs` again from their own body (checador does) so a reload picks up a rebuilt `_build`.
+The `# deps: flex3.exs` line is the CLI build order. `make.exs` and the flex3 assets are built before the consumer applet. The CLI also `start!`s every route named there, so `flex3.exs` comes up as its own applet beside the consumer. That start is the example running. It is not the consumer importing the tryouts. The consumer body never calls `Api.evalf("flex3.exs")`.
 
-`flex3.exs` itself, because it is the dependency, also:
+`applets/flex3/code.exs` appends `_build` to the code path and purges every module whose beam was loaded from that directory. The next call loads the beam `make.exs` just wrote. Consumers call `code.exs` from their own body so a reload picks up a rebuilt `_build`.
+
+`applets/flex3.exs`, when something starts it (`terminal dev flex3.exs`, or the CLI because of `# deps:`), does this:
 
 1. `Adb.reset/0`.
 2. Evaluates `flex3/code.exs`.
@@ -72,9 +82,9 @@ Api.evalf("flex3/code.exs")
 4. `Adb.reset/0` again.
 5. Evaluates a tryout when `applets/flex3/tryout/enabled/<name>.exs` exists and `applets/flex3/tryout/<name>.exs` exists. `tryout/enabled/` is gitignored and stripped by `git clean -fdx`, so a vendored copy runs no tryouts. A local checkout of this repo can.
 
-A failing test script aborts the dependency and the consumer applet does not start. `Adb.reset/0` clears the node-wide map. Consumer state is written after the dependency returns.
+Those steps belong to the example applet. A consumer that lists `flex3.exs` in `# deps:` gets them as a side effect of the CLI start, including `Adb.reset/0` on the shared map. The consumer writes its own `Adb` state in its own script, after that start. A failing test fails the example applet. The consumer's script is a separate `start!`.
 
-`terminal dev flex3.exs` in this repo is the library's own entry: the same loader, plus whichever tryout is enabled locally. Tryouts under `applets/flex3/tryout/` are examples (`logic.exs`, `hmi.exs`, `widgets.exs`, `device.exs`, `serials.exs`, `mail.exs`, `vapid.exs`). They are not the consumer API.
+`terminal dev flex3.exs` in this repo is how the examples run. Tryouts under `applets/flex3/tryout/` (`logic.exs`, `hmi.exs`, `widgets.exs`, `device.exs`, `serials.exs`, `mail.exs`, `vapid.exs`) show one module each. Copy the call you need into the consumer. Leave the rest.
 
 Assets, built by the CLI from `applets/flex3/package.json`, `css/applet.css`, and `js/applet.js`:
 
@@ -89,17 +99,18 @@ DaisyUI classes are prefixed `daisy-` (`daisy-btn`, `daisy-modal`). Heroicons ar
 
 ## Rules
 
-1. Call `Flex.*` and `Modbus.*` from an applet that already did `use Terminal` or `use Terminal.Live`. The modules are compiled against that runtime (`make.exs` needs the terminal beams loaded).
-2. `use Flex.Service` and `use Flex.Reactor` belong in a compiled module (`defmodule` in a `.ex` file that `make.exs` compiles), because they call `defp specs/0`, `defp setup/1`, `defp inputs/1`, and `defp handler/1` defined in that module. A script-level `fn` passed into `Flex.ReactorWrapper` or `Flex.ReactiveLogic.add/3` is the other way to supply a handler.
-3. Modules are global on the node. `Applet.start/0` sets `ignore_module_conflict: true`. A consumer module uses its own name (`Device.Sensor`), not `Flex.*`.
-4. `Flex.Service` registers in `Mdb` under `{:service, name}` and `{:clean, par}`. `name` is the `:name` option of `run/2`. Two running services with the same name make `Flex.Service.call/3` return `{:error, "Multiple services found"}`.
-5. `Api.loop` restarts `setup/1` when it returns or when that process dies. A service that should stay up loops on `receive`, or blocks. `Flex.LiveScreen` and `Flex.ReactiveLogic` block on `Api.receive/0` and then `exit(:kill)`, which makes the loop start `setup/1` again.
-6. `ready/0` is how a dependency becomes visible. `run/2` with `deps: ["other"]` polls `Mdb` until `{:service, "other"}` exists, then monitors those pids and kills itself when one dies. Call `ready/0` only after the service can accept work. `Flex.SerialExport` calls it after the tty check. `Flex.ModbusDevice` does not call it.
-7. `clean/2` arms an `Api.defer` that runs when the setup process dies. `Flex.Service.stop/1` waits until the `{:clean, par}` entry is gone, so a defer that does not return makes `stop/1` wait out the applet's ~60 s limit. Pass `true` as the second argument to also run the cleanup at arm time (serial export uses this to kill a leftover socat).
-8. Point values and service status live in `Adb` and move through `Api.putcast!/2`. A reactor or widget input `{:point, key}` subscribes with `Api.subget!/2`. Keys are plain strings. Prefix them with the applet (`"sensor:status"`) when they must stay private. Flex's own keys are below.
-9. A backend is another Erlang node. Code in `backends/*.exs` and in a consumer's `backends/*.exs` runs there. It `use Flex.Backend` and calls `Api` / `Log` from that module. Those are `Flex.Backend.Api` and `Flex.Backend.Log`, reached by RPC back to the applet node. `Adb`, `Tcp`, and `Terminal.view` in the backend file are the backend node's own modules only if that node loaded them. `Api.putcast!/2` and `Api.call/4` always hit the applet node.
-10. Secrets stay in `applets/secret/` (`gauth.json`, `mail.pass`, `mail.exs`, `vapid.json`). That directory is a symlink to `~/.secret` in the projects that have it. Do not copy it and do not commit it.
-11. Leave `node_modules/`, `_build/`, `applets/static/flex3.css`, and `applets/static/flex3.js` to the CLI. `make.exs` deletes `_build` on every compile.
+1. A consumer calls selected code under `applets/flex3/`. `applets/flex3.exs` and `applets/flex3/tryout/` are examples of those calls. Do not `Api.evalf("flex3.exs")` from a consumer, and do not treat the tryouts as a bundle that has to come along.
+2. Call `Flex.*` and `Modbus.*` from an applet that already did `use Terminal` or `use Terminal.Live`. The modules are compiled against that runtime (`make.exs` needs the terminal beams loaded).
+3. `use Flex.Service` and `use Flex.Reactor` belong in a compiled module (`defmodule` in a `.ex` file that `make.exs` compiles), because they call `defp specs/0`, `defp setup/1`, `defp inputs/1`, and `defp handler/1` defined in that module. A script-level `fn` passed into `Flex.ReactorWrapper` or `Flex.ReactiveLogic.add/3` is the other way to supply a handler.
+4. Modules are global on the node. `Applet.start/0` sets `ignore_module_conflict: true`. A consumer module uses its own name (`Device.Sensor`), not `Flex.*`.
+5. `Flex.Service` registers in `Mdb` under `{:service, name}` and `{:clean, par}`. `name` is the `:name` option of `run/2`. Two running services with the same name make `Flex.Service.call/3` return `{:error, "Multiple services found"}`.
+6. `Api.loop` restarts `setup/1` when it returns or when that process dies. A service that should stay up loops on `receive`, or blocks. `Flex.LiveScreen` and `Flex.ReactiveLogic` block on `Api.receive/0` and then `exit(:kill)`, which makes the loop start `setup/1` again.
+7. `ready/0` is how a dependency becomes visible. `run/2` with `deps: ["other"]` polls `Mdb` until `{:service, "other"}` exists, then monitors those pids and kills itself when one dies. Call `ready/0` only after the service can accept work. `Flex.SerialExport` calls it after the tty check. `Flex.ModbusDevice` does not call it.
+8. `clean/2` arms an `Api.defer` that runs when the setup process dies. `Flex.Service.stop/1` waits until the `{:clean, par}` entry is gone, so a defer that does not return makes `stop/1` wait out the applet's ~60 s limit. Pass `true` as the second argument to also run the cleanup at arm time (serial export uses this to kill a leftover socat).
+9. Point values and service status live in `Adb` and move through `Api.putcast!/2`. A reactor or widget input `{:point, key}` subscribes with `Api.subget!/2`. Keys are plain strings. Prefix them with the applet (`"sensor:status"`) when they must stay private. Flex's own keys are below.
+10. A backend is another Erlang node. Code in `backends/*.exs` and in a consumer's `backends/*.exs` runs there. It `use Flex.Backend` and calls `Api` / `Log` from that module. Those are `Flex.Backend.Api` and `Flex.Backend.Log`, reached by RPC back to the applet node. `Adb`, `Tcp`, and `Terminal.view` in the backend file are the backend node's own modules only if that node loaded them. `Api.putcast!/2` and `Api.call/4` always hit the applet node.
+11. Secrets stay in `applets/secret/` (`gauth.json`, `mail.pass`, `mail.exs`, `vapid.json`). That directory is a symlink to `~/.secret` in the projects that have it. Do not copy it and do not commit it.
+12. Leave `node_modules/`, `_build/`, `applets/static/flex3.css`, and `applets/static/flex3.js` to the CLI. `make.exs` deletes `_build` on every compile.
 
 ## Config and checks
 
@@ -503,7 +514,7 @@ Both specs use `key: :guser`. A failed check returns `"/login?to=<hex of the ori
 | Path | Role |
 | --- | --- |
 | `flex3.sh` | Vendor script. Copies `applets/flex3/` and itself |
-| `applets/flex3.exs` | Dependency entry. Loads beams, runs tests, runs enabled tryouts |
+| `applets/flex3.exs` | Example applet. Runs tests and enabled tryouts. A consumer reads it and does not call it |
 | `applets/flex3/make.exs` | Compiles `**/*.ex` into `_build`, after purging modules compiled from this directory |
 | `applets/flex3/code.exs` | Appends `_build` and purges those modules |
 | `applets/flex3/lib/` | `Flex`, `Flex.Service`, `Flex.Reactor`, `Flex.Config`, `Flex.Check`, `Flex.Points`, `Flex.Backend`, `Flex.Login`, `Flex.Gauth`, `Flex.Mail`, `Flex.Vapid`, `Flex.Browser`, `Flex.Parse`, `Flex.Print`, `Flex.Modal`, `Flex.Keypad` |
@@ -513,8 +524,8 @@ Both specs use `key: :guser`. A failed check returns `"/login?to=<hex of the ori
 | `applets/flex3/modbus/` | `Modbus.*` |
 | `applets/flex3/backends/` | `mail.exs`, `vapid.exs`. Run on a backend node |
 | `applets/flex3/js/`, `css/`, `tailwind.config.js`, `package.json` | Source of `/applets/flex3.js` and `/applets/flex3.css` |
-| `applets/flex3/tryout/` | Runnable examples. `tryout/enabled/` selects which `flex3.exs` starts |
-| `applets/flex3/test/` | Scripts `flex3.exs` evaluates on every boot that depends on it |
+| `applets/flex3/tryout/` | Usage examples, one module at a time. `tryout/enabled/` selects which `flex3.exs` starts. A consumer copies a call from here |
+| `applets/flex3/test/` | Scripts `flex3.exs` evaluates when the example applet starts |
 | `applets/static/flex3.css`, `applets/static/flex3.js` | CLI output |
 
 ## When editing
