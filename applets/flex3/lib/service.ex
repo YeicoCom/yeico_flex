@@ -62,6 +62,7 @@ defmodule Flex.Service do
         name = Process.get(:__name__)
         stamp = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:millisecond)
         Mdb.register!({:service, name}, par: par, stamp: stamp)
+        Mdb.register!(:service, name: name, par: par, stamp: stamp)
       end
 
       defp clean(clean, now? \\ false) do

@@ -10,7 +10,15 @@ defmodule Flex.Print do
 
   def views() do
     Terminal.Multiple.lookup(:handler)
-    |> Enum.map(fn {_, path} -> path end)
+    |> Enum.map(fn {_, payload} -> payload end)
+    |> Enum.sort()
+    |> Enum.each(&puts/1)
+  end
+
+  # ready services
+  def services() do
+    Mdb.lookup(:service)
+    |> Enum.map(fn {_, payload} -> payload end)
     |> Enum.sort()
     |> Enum.each(&puts/1)
   end

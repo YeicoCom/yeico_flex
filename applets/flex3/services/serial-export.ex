@@ -11,58 +11,60 @@ defmodule Flex.SerialExport do
       ip: %{initial: "127.0.0.1", check: {:in, ["127.0.0.1", "0.0.0.0"]}}
     }
 
-  # pid on $! does not depend on sudo/socat success
-  # do not use -9 or sudo wont kill child socat process
   defp setup(config) do
     sid = Process.get(:__sid__)
     Api.debug("#{sid} run")
 
-    pidf = pid_file(config)
-
-    clean(
-      fn ->
-        Api.debug("#{sid} kill")
-
-        "kill $(cat #{pidf})"
-        |> prepend_sudo()
-        |> prepend("[ -f #{pidf} ] && ")
-        |> append("\nrm -f #{pidf}")
-        |> System.shell(stderr_to_stdout: true)
-      end,
-      File.exists?(pidf)
-    )
-
     try do
-      config
-      |> check_tty()
-      |> set_ready()
-      |> socat_cmd()
-      |> prepend_sudo()
-      |> append(" &\necho $! > #{pidf}")
-      |> System.shell(stderr_to_stdout: true)
+      config = check_tty(config)
+      {cmd, args} = socat(config)
+      into = IO.binstream(self(), :line)
+      # the listening notice is written to stderr
+      opts = [into: into, stderr_to_stdout: true]
+      task = Api.async(fn -> MuonTrap.cmd(cmd, args, opts) end)
+      clean(fn -> Api.kill(task) end)
+      loop(sid)
     rescue
       e in RuntimeError -> Log.warn("#{sid} #{e.message}")
     end
   end
 
-  defp set_ready(config) do
-    ready()
-    config
-  end
+  defp loop(sid) do
+    receive do
+      {:io_request, from, reply_as, {:put_chars, encoding, line}} ->
+        send(from, {:io_reply, reply_as, :ok})
+        line = :unicode.characters_to_binary(line, encoding, :utf8)
+        line = line |> Api.printable() |> String.trim()
+        # Log.trace("#{sid} #{line}")
+        # 2026/12/10 19:57:44 socat[32567] N listening on LEN=16 AF=2 127.0.0.1:4041
+        if String.contains?(line, "listening on"), do: ready()
+        loop(sid)
 
-  defp socat_cmd(%{tty: tty, bauds: bauds, ip: ip, port: port}) do
-    case :os.type() do
-      {:unix, :linux} ->
-        "socat TCP-LISTEN:#{port},bind=#{ip},reuseaddr #{tty},b#{bauds},raw,echo=0"
-
-      {:unix, :darwin} ->
-        "socat TCP-LISTEN:#{port},bind=#{ip},reuseaddr #{tty},ispeed=#{bauds},ospeed=#{bauds},clocal=1,nonblock=1,raw,echo=0"
+      # task exit and any other message restart the export
+      unexpected ->
+        Log.warn(unexpected: unexpected)
     end
   end
 
-  defp pid_file(%{tty: tty}) do
-    filename = String.replace(tty, "/", "_")
-    Terminal.fpath("@tmp/serial-export/#{filename}.pid")
+  defp socat(%{tty: tty, bauds: bauds, ip: ip, port: port}) do
+    link = "TCP-LISTEN:#{port},bind=#{ip},reuseaddr"
+
+    tty =
+      case :os.type() do
+        {:unix, :linux} ->
+          "#{tty},b#{bauds},raw,echo=0"
+
+        {:unix, :darwin} ->
+          "#{tty},ispeed=#{bauds},ospeed=#{bauds},clocal=1,nonblock=1,raw,echo=0"
+      end
+
+    args = ["-d", "-d", link, tty]
+
+    # sudo creates two processes; muontrap kills the group
+    case Terminal.user() do
+      "root" -> {"socat", args}
+      _ -> {"sudo", ["socat" | args]}
+    end
   end
 
   defp check_tty(config = %{tty: tty}) do
@@ -84,7 +86,7 @@ defmodule Flex.SerialExport do
         end
 
       # socat wont open tty until connection
-      # socat creates regulat file if tty if not found
+      # socat creates regular file if tty if not found
       # tty may be removed while waiting for connection
       # risky because of the long reconnection delay
       # socat exits on socket disconnection allowing removed tty detection
@@ -102,12 +104,9 @@ defmodule Flex.SerialExport do
     # sudo creates two processes
     case Terminal.user() do
       "root" -> cmdline
-      _ -> prepend(cmdline, "sudo ")
+      _ -> "sudo #{cmdline}"
     end
   end
-
-  defp prepend(cmd, prefix), do: "#{prefix}#{cmd}"
-  defp append(cmd, suffix), do: "#{cmd}#{suffix}"
 
   defp onerror({:error, error}), do: raise(inspect(error))
   defp onerror(result), do: raise(inspect(result))

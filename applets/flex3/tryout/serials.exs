@@ -27,11 +27,16 @@ Flex.ShellCommand.new()
 Flex.SerialExport.new()
 |> Flex.SerialExport.set(tty: "/tmp/tty.socat.A")
 |> Flex.SerialExport.set(port: 4041)
-|> Flex.SerialExport.run(rdms: 1000, name: "socatA")
+|> Flex.SerialExport.run(rdms: 1000, name: "socatA", deps: ["socat:pair"])
 
 Flex.SerialExport.new()
 |> Flex.SerialExport.set(tty: "/tmp/tty.socat.B")
 |> Flex.SerialExport.set(port: 4042)
-|> Flex.SerialExport.run(rdms: 1000, name: "socatB")
+|> Flex.SerialExport.run(rdms: 1000, name: "socatB", deps: ["socat:pair"])
+
+Flex.SerialExport.new()
+|> Flex.SerialExport.set(tty: "/dev/tty.usbserial-B0047U08")
+|> Flex.SerialExport.set(port: 4043)
+|> Flex.SerialExport.run(rdms: 1000, name: "usbserial")
 
 :ok
