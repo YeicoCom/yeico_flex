@@ -4,13 +4,13 @@ defmodule Flex.Gauth do
   @dbname :gauth_cubdb
 
   def db_init() do
-    case Process.whereis(@dbname) do
-      pid when is_pid(pid) ->
-        :nop
+    children = [
+      {CubDB, data_dir: Terminal.dpath("@home/#{@dbname}"), name: @dbname}
+    ]
 
-      nil ->
-        {:ok, _} = CubDB.start_link(data_dir: Terminal.dpath("@home/#{@dbname}"), name: @dbname)
-    end
+    opts = [strategy: :one_for_one, name: :gauth_super]
+    {:ok, pid} = Supervisor.start_link(children, opts)
+    Api.defer(fn -> Supervisor.stop(pid) end)
   end
 
   def db_put(guser) do
