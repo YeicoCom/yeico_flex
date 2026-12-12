@@ -471,7 +471,7 @@ Api.sleep()
 
 `Mix.install` keys `system_env` by `ID` because two backends that install the same deps otherwise wait on one build directory. Checador's cloud applet starts `cloud/backends/store.exs` and `cloud/backends/drive.exs` with `Flex.BackendExs` and waits on `Adb` flags those backends set through `putcast!`.
 
-`Flex.Mail.build/1` prepares a `BackendExs` config for `applets/flex3/backends/mail.exs`. Options `:name` (default `"mail"`), `:mpass` (default `secret/mail.pass`), `:mconf` (default `secret/mail.exs`). Returns `%{name, node, env, sender}`. `sender.(%{from, to, subject, body})` sends `{:send, mail}` to `{:mail, node}`. The backend uses `:gen_smtp`.
+`Flex.Mail.build/1` prepares a `BackendExs` config for `applets/flex3/backends/mail.exs`. Options `:name` (default `"mail"`), `:mpass` (default `secret/<name>.pass`), `:mconf` (default `secret/<name>.exs`). Returns `%{name, node, env}`. Each backend is its own node, `:"#{name}@localhost"`. `Flex.Mail.send(mail, node \\ :mail@localhost)` calls `Exports.send/1` on that node with `%{from, to, subject, body}` and returns the `:gen_smtp_client.send_blocking/2` result. The backend defines `Exports` and then sleeps, the same way Checador's store backend does.
 
 `Flex.Vapid.build/1` prepares `applets/flex3/backends/vapid.exs`. Options `:name` (default `"vapid"`), `:prefix` (default `"/applets/flex3"`), `:config` (default `secret/vapid.json`, JSON with `publicKey` and `privateKey`). Returns `%{name, node, pusher, pubkey, vars}`. `pusher` sends to `{:vapid, node}`:
 

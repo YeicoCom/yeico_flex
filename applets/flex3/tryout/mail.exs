@@ -13,8 +13,9 @@ view = fn assigns ->
   ~H"""
   <div id="main-view"
     class="flex flex-col h-screen items-center justify-center bg-base-100 text-base-content">
-    <div id="main-panel" class="flex flex-col px-8 py-4 gap-4">
+    <div id="main-panel" class="flex flex-col px-8 py-4 gap-4 max-w-lg">
       <button phx-click="click:send" disabled={!@backend} class="daisy-btn daisy-btn-outline">Send</button>
+      <pre :if={@result} class="font-mono text-sm whitespace-pre-wrap break-all">{@result}</pre>
     </div>
   </div>
   """
@@ -27,6 +28,7 @@ handler = fn
     socket = assign(socket, page_suffix: " · Flex")
     socket = assign(socket, page_title: "Mail")
     state = Map.put(state, :backend, Api.subget!("backend:mail"))
+    state = Map.put(state, :result, nil)
     {socket, state}
 
   {:params, socket, state, _params, _uri} ->
@@ -38,13 +40,16 @@ handler = fn
   {:event, socket, state, event = "click:send", params} ->
     Log.trace(event: path, event: event, params: params)
 
-    mail.sender.(%{
-      from: "flex@yeico.com",
-      to: "server@yeico.com",
-      subject: "Flex Mail Tryout Subject",
-      body: "Flex Mail Tryout Body"
-    })
+    result =
+      Flex.Mail.send(%{
+        from: "flex@yeico.com",
+        to: "server@yeico.com",
+        subject: "Flex Mail Tryout Subject",
+        body: "Flex Mail Tryout Body"
+      })
 
+    Log.debug(result: result)
+    state = Map.put(state, :result, inspect(result, pretty: true, limit: :infinity))
     {socket, state}
 
   {:event, socket, state, event, params} ->

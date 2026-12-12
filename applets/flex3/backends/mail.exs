@@ -36,10 +36,11 @@ Api.var("MAIL_CERTS", CAStore.file_path())
   |> File.read!()
   |> Code.eval_string(var: &Api.var/1)
 
-true = Process.register(self(), :mail)
+defmodule Exports do
+  @opts opts
 
-send = fn %{from: from, to: to, subject: subject, body: body} ->
-  res =
+  def send(%{from: from, to: to, subject: subject, body: body}) do
+    # relay_1698\r\n | {:error, cause}
     :gen_smtp_client.send_blocking(
       {~c"#{from}", [~c"#{to}"],
        [
@@ -47,22 +48,11 @@ send = fn %{from: from, to: to, subject: subject, body: body} ->
          ~c"From: #{from}\r\n",
          ~c"To: #{to}\r\n\r\n#{body}"
        ]},
-      opts
+      @opts
     )
-
-  IO.inspect(res: res)
-end
-
-loop = fn loop ->
-  receive do
-    {:send, mail} -> spawn(fn -> send.(mail) end)
-    unexpected -> {:unexpected, unexpected} |> IO.inspect()
   end
-
-  loop.(loop)
 end
 
 Api.putcast!("backend:#{Api.name()}", true)
 Log.debug("ready")
-
-loop.(loop)
+Api.sleep()

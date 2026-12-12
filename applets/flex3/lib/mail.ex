@@ -3,15 +3,14 @@ defmodule Flex.Mail do
 
   def build(opts \\ []) do
     name = Keyword.get(opts, :name) || "mail"
-    mpass = Keyword.get(opts, :mpass) || Api.path("secret/mail.pass")
-    mconf = Keyword.get(opts, :mconf) || Api.path("secret/mail.exs")
+    mpass = Keyword.get(opts, :mpass) || Api.path("secret/#{name}.pass")
+    mconf = Keyword.get(opts, :mconf) || Api.path("secret/#{name}.exs")
     node = "#{name}@localhost" |> String.to_atom()
     env = [{"MAIL_PASS", File.read!(mpass)}, {"MAIL_CONF", mconf}]
-    sender = get_sender(node)
-    %{name: name, node: node, env: env, sender: sender}
+    %{name: name, node: node, env: env}
   end
 
-  defp get_sender(node) do
-    fn mail -> send({:mail, node}, {:send, mail}) end
+  def send(mail, node \\ :mail@localhost) do
+    :rpc.call(node, Exports, :send, [mail])
   end
 end
