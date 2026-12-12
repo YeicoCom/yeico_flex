@@ -11,9 +11,10 @@ Flex.BackendExs.new()
 
 view = fn assigns ->
   ~H"""
-  <div id="main-view" phx-hook="Vapid"
+  <div id="main-view" phx-hook="Vapid" data-prefix={@prefix}
     class="flex flex-col h-screen items-center justify-center bg-base-100 text-base-content">
     <div id="main-panel" class="flex flex-col px-8 py-4 gap-4">
+      <div id="vapid_status" class="text-sm text-center">{if(@sub, do: "Subscribed", else: "Not subscribed")}</div>
       <button phx-click="click:test" disabled={!@backend} class="daisy-btn daisy-btn-outline">Test Notification</button>
       <button phx-click="click:enable" disabled={!@backend} class="daisy-btn daisy-btn-outline">Enable Notification</button>
       <button phx-click="click:disable" disabled={!@backend} class="daisy-btn daisy-btn-outline">Disable Notification</button>
@@ -29,6 +30,8 @@ handler = fn
     socket = assign(socket, page_suffix: " · Flex")
     socket = assign(socket, page_title: "Vapid")
     state = Map.put(state, :backend, Api.subget!("backend:vapid"))
+    state = Map.put(state, :prefix, vapid.prefix)
+    state = Map.put(state, :sub, nil)
     {socket, state}
 
   {:params, socket, state, _params, _uri} ->
@@ -38,14 +41,23 @@ handler = fn
     view.(state)
 
   {:event, socket, state, event = "hook:vapid", params} ->
-    Log.trace(event: path, event: event, params: params)
-    vapid.pusher.({:add, params})
-    state = Map.put(state, :sub, params)
+    subscribed = params["subscribed"] == true
+    Log.debug(event: path, event: event, subscribed: subscribed)
+
+    state =
+      if subscribed do
+        sub = Map.delete(params, "subscribed")
+        Flex.Vapid.add(sub)
+        Map.put(state, :sub, sub)
+      else
+        Map.put(state, :sub, nil)
+      end
+
     {socket, state}
 
-  {:event, socket, state = %{sub: sub}, event = "click:test", params} ->
+  {:event, socket, state = %{sub: sub}, event = "click:test", params} when not is_nil(sub) ->
     Log.trace(event: path, event: event, params: params)
-    vapid.pusher.({:one, sub, "Testing 1,2,3", "gray"})
+    Flex.Vapid.one(sub, "Testing 1,2,3", "gray")
     {socket, state}
 
   {:event, socket, state, event = "click:enable", params} ->
@@ -57,7 +69,7 @@ handler = fn
     Log.trace(event: path, event: event, params: params)
     socket = push_event(socket, "vapid:disable", %{})
     state = Map.put(state, :sub, nil)
-    if sub, do: vapid.pusher.({:del, sub})
+    if sub, do: Flex.Vapid.del(sub)
     {socket, state}
 
   {:event, socket, state, event, params} ->

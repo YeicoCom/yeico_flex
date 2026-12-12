@@ -2,41 +2,42 @@ defmodule Flex.Vapid do
   use Terminal.Live
 
   def build(opts \\ []) do
-    prefix = Keyword.get(opts, :prefix) || "/applets/flex3"
-    config = Keyword.get(opts, :config) || "secret/vapid.json"
     name = Keyword.get(opts, :name) || "vapid"
+    prefix = Keyword.get(opts, :prefix) || "/applets/flex3"
+    config = Keyword.get(opts, :config) || "secret/#{name}.json"
     config = load_config(config)
-    vars = build_vars(config)
+    vars = build_vars(config, prefix)
     pubkey = config["publicKey"]
     node = "#{name}@localhost" |> String.to_atom()
-    pusher = get_pusher(node, prefix)
-    %{name: name, node: node, pusher: pusher, pubkey: pubkey, vars: vars}
+    %{name: name, node: node, pubkey: pubkey, prefix: prefix, vars: vars}
+  end
+
+  def add(sub, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :add, [sub])
+  end
+
+  def del(sub, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :del, [sub])
+  end
+
+  def one(sub, title, icon, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :one, [sub, title, icon])
+  end
+
+  def all(title, icon, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :all, [title, icon])
   end
 
   defp load_config(path) do
     Api.path(path) |> File.read!() |> Jason.decode!()
   end
 
-  defp build_vars(vapid_config) do
+  defp build_vars(vapid_config, prefix) do
     [
       {"VAPID_PUBKEY", vapid_config["publicKey"]},
-      {"VAPID_PRIVKEY", vapid_config["privateKey"]}
+      {"VAPID_PRIVKEY", vapid_config["privateKey"]},
+      {"VAPID_SUBJECT", vapid_config["subject"]},
+      {"VAPID_PREFIX", prefix}
     ]
-  end
-
-  defp get_pusher(node, prefix) do
-    fn
-      {:all, title, icon} ->
-        msg = %{title: title, options: %{icon: "#{prefix}/#{icon}.png"}}
-        send({:vapid, node}, {:all, msg})
-
-      {:one, sub, title, icon} ->
-        msg = %{title: title, options: %{icon: "#{prefix}/#{icon}.png"}}
-        send({:vapid, node}, {:one, sub, msg})
-
-      # add, del
-      message ->
-        send({:vapid, node}, message)
-    end
   end
 end

@@ -1,71 +1,106 @@
-import Args from "./args"
+function upload(hook, sub) {
+    if (typeof sub == "string") {
+        try {
+            sub = JSON.parse(sub)
+        } catch (err) {
+            console.log("App subscription error", err)
+            return
+        }
+    }
+    if (!sub || sub.error || !sub.endpoint) {
+        console.log("App subscription none")
+        hook.pushEvent("hook:vapid", { subscribed: false })
+        return
+    }
+    console.log("App subscription upload")
+    sub.subscribed = true
+    hook.pushEvent("hook:vapid", sub)
+}
 
-function consoleLog(...args) {
-    console.log(args)
+function workerPrefix(hook) {
+    const prefix = hook.el.dataset.prefix || "/applets/flex3"
+    return prefix.replace(/\/$/, "")
+}
+
+function recover(hook) {
+    const prefix = workerPrefix(hook)
+    navigator.serviceWorker.getRegistration(prefix + "/").then((reg) => {
+        if (!reg) return null
+        return reg.pushManager.getSubscription()
+    }).then((sub) => {
+        upload(hook, sub ? sub.toJSON() : null)
+    }).catch((err) => {
+        console.log("App subscription error", err)
+    })
+}
+
+function whenActive(reg) {
+    if (reg.active) return Promise.resolve(reg.active)
+    const worker = reg.installing || reg.waiting
+    if (!worker) return Promise.reject(new Error("no service worker"))
+    return new Promise((resolve, reject) => {
+        const done = () => {
+            if (worker.state == "activated") resolve(worker)
+            else if (worker.state == "redundant") reject(new Error("redundant"))
+        }
+        worker.addEventListener("statechange", done)
+        done()
+    })
+}
+
+function sameScope(registration, prefix) {
+    // scope of {prefix}/vapid.js is {prefix}/
+    const path = new URL(registration.scope).pathname.replace(/\/$/, "")
+    return path == prefix
 }
 
 export default {
     mounted() {
-        const subscribe_to_vapid = (pubkey) => {
-            consoleLog("App requesting permission")
-            Notification.requestPermission((result) => {
-                consoleLog("App permission", result)
-                if (result != "granted") return
-                const channel = new MessageChannel()
-                channel.port1.onmessage = (event) => {
-                    localStorage.setItem("vapid:subscription", event.data)
-                    consoleLog("App subscription upload", JSON.parse(event.data))
-                    this.pushEvent("hook:vapid", JSON.parse(event.data))
-                }
-                navigator.serviceWorker
-                    .register("/applets/flex3/vapid.js").then((reg) => {
-                        consoleLog("App sw register OK")
-                        //safari null exception on first registration
-                        const retry = (self, toms, check, success) => {
-                            if (toms <= 0) {
-                                consoleLog("App retry failure")
-                                return
-                            }
-                            consoleLog("App retry...")
-                            if (check()) success()
-                            else setTimeout(() => {
-                                self(self, toms - 100, check, success)
-                            }, 100)
-                        }
-                        retry(retry, 2000, () => { return reg.active }, () => {
-                            reg.active.postMessage(`subscribe:${pubkey}`, [channel.port2])
-                        })
-                    }).catch((err) => {
-                        consoleLog("App sw register ERROR", err)
-                    });
-            })
-        }
         // server side triggering from gesture for safari
         this.handleEvent("vapid:enable", (params) => {
-            localStorage.removeItem("vapid:subscription")
-            subscribe_to_vapid(params.pubkey)
-        })
-        this.handleEvent("vapid:disable", (params) => {
-            consoleLog("App sw unregistering...")
-            localStorage.removeItem("vapid:subscription")
-            // reg.pushManager.getSubscription().then((subscription) => { subscription.unsubscribe() })
-            // in some cases unregistering the whole service worker is requiered
-            // and such actions is only possible from the devtools
-            navigator.serviceWorker.getRegistrations().then(registrations => {
-                for (const registration of registrations) {
-                    // prevent cross contamination with another applet
-                    const url = new URL(registration.scope)
-                    if (url.pathname == "/applets/flex3") {
-                        registration.unregister()
-                    }
-                }
+            console.log("App requesting permission")
+            Notification.requestPermission((result) => {
+                console.log("App permission", result)
+                if (result != "granted") return
+                const channel = new MessageChannel()
+                const prefix = workerPrefix(this)
+                channel.port1.onmessage = (event) => upload(this, event.data)
+                navigator.serviceWorker
+                    .register(prefix + "/vapid.js").then((reg) => {
+                        console.log("App sw register OK")
+                        return whenActive(reg)
+                    }).then((worker) => {
+                        worker.postMessage(`subscribe:${params.pubkey}`, [channel.port2])
+                    }).catch((err) => {
+                        console.log("App sw register ERROR", err)
+                    });
             })
         })
-        const data = localStorage.getItem("vapid:subscription")
-        if (data) this.pushEvent("hook:vapid", JSON.parse(data))
+        this.handleEvent("vapid:disable", (_params) => {
+            console.log("App sw unregistering...")
+            const hook = this
+            const prefix = workerPrefix(hook)
+            navigator.serviceWorker.getRegistrations().then((registrations) => {
+                const pending = []
+                for (const registration of registrations) {
+                    if (!sameScope(registration, prefix)) continue
+                    pending.push(
+                        registration.pushManager.getSubscription().then((subscription) => {
+                            if (subscription) return subscription.unsubscribe()
+                        }).then(() => registration.unregister())
+                    )
+                }
+                return Promise.all(pending)
+            }).then(() => {
+                upload(hook, null)
+            }).catch((err) => {
+                console.log("App subscription error", err)
+                upload(hook, null)
+            })
+        })
+        recover(this)
     },
     reconnected() {
-        const data = localStorage.getItem("vapid:subscription")
-        if (data) this.pushEvent("hook:vapid", JSON.parse(data))
+        recover(this)
     }
 }
