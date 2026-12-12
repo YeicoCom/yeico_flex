@@ -473,16 +473,16 @@ Api.sleep()
 
 `Flex.Mail.build/1` prepares a `BackendExs` config for `applets/flex3/backends/mail.exs`. Options `:name` (default `"mail"`), `:mpass` (default `secret/<name>.pass`), `:mconf` (default `secret/<name>.exs`). Returns `%{name, node, env}`. Each backend is its own node, `:"#{name}@localhost"`. `Flex.Mail.send(mail, node \\ :mail@localhost)` calls `Exports.send/1` on that node with `%{from, to, subject, body}` and returns the `:gen_smtp_client.send_blocking/2` result. The backend defines `Exports` and then sleeps, the same way Checador's store backend does.
 
-`Flex.Vapid.build/1` prepares a `BackendExs` config for `applets/flex3/backends/vapid.exs`. Options `:name` (default `"vapid"`), `:prefix` (default `"/applets/flex3"`), `:config` (default `secret/<name>.json`, JSON with `publicKey`, `privateKey`, and `subject`). Returns `%{name, node, pubkey, prefix, vars}`. `vars` includes `VAPID_PUBKEY`, `VAPID_PRIVKEY`, `VAPID_PREFIX`, and `VAPID_SUBJECT`. Each backend is its own node, `:"#{name}@localhost"`. The client calls `Exports` on that node. The page puts `prefix` on the hook as `data-prefix`. The hook registers `{prefix}/vapid.js`, recovers that scope, and disables only that scope. The backend builds the icon URL as `"#{prefix}/#{icon}.png"`.
+`Flex.Vapid.build/1` prepares a `BackendExs` config for `applets/flex3/backends/vapid.exs`. Options `:name` (default `"vapid"`), `:prefix` (default `"/applets/flex3"`), `:config` (default `secret/<name>.json`, JSON with `publicKey`, `privateKey`, and `subject`). Returns `%{name, node, pubkey, prefix, vars}`. `vars` includes `VAPID_PUBKEY`, `VAPID_PRIVKEY`, `VAPID_PREFIX`, and `VAPID_SUBJECT`. Each backend is its own node, `:"#{name}@localhost"`. The client calls `Exports` on that node. The page puts `prefix` on the hook as `data-prefix` and `pubkey` as `data-pubkey`. Enable calls `Notification.requestPermission` in the click. The hook registers `{prefix}/vapid.js`, recovers that scope, and disables only that scope. The backend builds the icon URL as `"#{prefix}/#{icon}.png"`.
 
 | Call | Effect |
 | --- | --- |
-| `add(sub, node \\ :vapid@localhost)` | insert the subscription. Returns `:ok` |
-| `del(sub, node \\ :vapid@localhost)` | delete the subscription. Returns `:ok` |
-| `one(sub, title, icon, node \\ :vapid@localhost)` | notify one subscription. Returns `:ok`, `{:error, :gone}`, or `{:error, reason}` from `WebPush.send/3` |
-| `all(title, icon, node \\ :vapid@localhost)` | notify every subscription and return each result |
+| `add(sub, node \\ :vapid@localhost)` | insert or replace the row for `sub["endpoint"]`. Returns `:ok` |
+| `del(sub, node \\ :vapid@localhost)` | delete that endpoint. Returns `:ok` or `{:error, :noendpoint}` |
+| `one(sub, title, icon, node \\ :vapid@localhost)` | post the send on its own process. Returns `:ok` |
+| `all(title, icon, node \\ :vapid@localhost)` | post one process per subscription. Returns `:ok` |
 
-Subscriptions are rows in the SQLite file `Terminal.fpath("@home/<name>.db3")` on the applet node (the backend calls `fpath` over RPC). The payload is encrypted with `aes128gcm`. A push service `404` or `410` deletes the row.
+Subscriptions are rows in the SQLite file `Terminal.fpath("@home/<name>.db3")` on the applet node (the backend calls `fpath` over RPC). The primary key is the push endpoint, and the row stores the subscription JSON. The payload is encrypted with `aes128gcm`. A push service `404` or `410` deletes that endpoint. On `pushsubscriptionchange` the worker resubscribes when the browser did not, then posts the old and new subscriptions to open pages. The page deletes the old endpoint and stores the new subscription. A worker that replaces the subscription because the VAPID key changed posts the same message.
 
 ## Login and the kiosk browser
 

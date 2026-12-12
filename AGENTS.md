@@ -3,6 +3,7 @@
 - Todo el codigo y comentarios generados deben ser en ingles.
 - current development restricted to applets/flex3* 
 - ~/yeico_flex/INCLUDE.md la descripcion de esta libreria
+- ~/yeico_flex/FIXME.md add here a list of identified bugs, flaky code, and tech debt
 
 ## Referencias
 

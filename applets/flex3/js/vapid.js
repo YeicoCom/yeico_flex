@@ -17,6 +17,18 @@ function upload(hook, sub) {
     hook.pushEvent("hook:vapid", sub)
 }
 
+function onSubscriptionChange(hook, data) {
+    console.log("App subscription change")
+    const oldEndpoint = data.old && data.old.endpoint
+    if (data.next && data.next.endpoint) {
+        if (oldEndpoint) data.next.oldEndpoint = oldEndpoint
+        data.next.subscribed = true
+        hook.pushEvent("hook:vapid", data.next)
+        return
+    }
+    if (oldEndpoint) hook.pushEvent("hook:vapid", { subscribed: false, oldEndpoint: oldEndpoint })
+}
+
 function workerPrefix(hook) {
     const prefix = hook.el.dataset.prefix || "/applets/flex3"
     return prefix.replace(/\/$/, "")
@@ -48,6 +60,28 @@ function whenActive(reg) {
     })
 }
 
+function enable(hook) {
+    // requestPermission must run in the click, before any LiveView round trip
+    console.log("App requesting permission")
+    Notification.requestPermission((result) => {
+        console.log("App permission", result)
+        if (result != "granted") return
+        const pubkey = hook.el.dataset.pubkey
+        const channel = new MessageChannel()
+        const prefix = workerPrefix(hook)
+        channel.port1.onmessage = (event) => upload(hook, event.data)
+        navigator.serviceWorker
+            .register(prefix + "/vapid.js").then((reg) => {
+                console.log("App sw register OK")
+                return whenActive(reg)
+            }).then((worker) => {
+                worker.postMessage(`subscribe:${pubkey}`, [channel.port2])
+            }).catch((err) => {
+                console.log("App sw register ERROR", err)
+            })
+    })
+}
+
 function sameScope(registration, prefix) {
     // scope of {prefix}/vapid.js is {prefix}/
     const path = new URL(registration.scope).pathname.replace(/\/$/, "")
@@ -56,25 +90,10 @@ function sameScope(registration, prefix) {
 
 export default {
     mounted() {
-        // server side triggering from gesture for safari
-        this.handleEvent("vapid:enable", (params) => {
-            console.log("App requesting permission")
-            Notification.requestPermission((result) => {
-                console.log("App permission", result)
-                if (result != "granted") return
-                const channel = new MessageChannel()
-                const prefix = workerPrefix(this)
-                channel.port1.onmessage = (event) => upload(this, event.data)
-                navigator.serviceWorker
-                    .register(prefix + "/vapid.js").then((reg) => {
-                        console.log("App sw register OK")
-                        return whenActive(reg)
-                    }).then((worker) => {
-                        worker.postMessage(`subscribe:${params.pubkey}`, [channel.port2])
-                    }).catch((err) => {
-                        console.log("App sw register ERROR", err)
-                    });
-            })
+        this.el.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-vapid-enable]")
+            if (!button || !this.el.contains(button)) return
+            enable(this)
         })
         this.handleEvent("vapid:disable", (_params) => {
             console.log("App sw unregistering...")
@@ -98,9 +117,18 @@ export default {
                 upload(hook, null)
             })
         })
+        this._vapidOnMessage = (event) => {
+            const data = event.data
+            if (!data || data.type != "pushsubscriptionchange") return
+            onSubscriptionChange(this, data)
+        }
+        navigator.serviceWorker.addEventListener("message", this._vapidOnMessage)
         recover(this)
     },
     reconnected() {
         recover(this)
+    },
+    destroyed() {
+        navigator.serviceWorker.removeEventListener("message", this._vapidOnMessage)
     }
 }

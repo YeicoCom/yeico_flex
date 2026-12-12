@@ -20,8 +20,9 @@ Application.put_env(:web_push, :vapid,
 # conn is not a pid. It is a NIF resource, so nothing supervises it.
 {:ok, conn} = Exqlite.Basic.open(Api.fpath("@home/#{Api.name()}.db3") |> Log.debug())
 
+# endpoint is the key. del and a 410 delete that string, so the stored JSON does not have to match.
 {:ok, _, _, _} =
-  Exqlite.Basic.exec(conn, "create table if not exists subs (sub text primary key)")
+  Exqlite.Basic.exec(conn, "create table if not exists subs2 (endpoint text primary key, sub text not null)")
 
 prefix = Api.var("VAPID_PREFIX")
 :persistent_term.put(:vapid_conn, conn)
@@ -29,32 +30,44 @@ prefix = Api.var("VAPID_PREFIX")
 defmodule Exports do
   @prefix prefix
 
-  def add(sub) do
+  def add(%{"endpoint" => endpoint} = sub) when is_binary(endpoint) and endpoint != "" do
     sub = Jason.encode!(sub)
 
-    case Exqlite.Basic.exec(conn(), "insert or ignore into subs (sub) values (?1)", [sub]) do
+    case Exqlite.Basic.exec(conn(), "insert or replace into subs2 (endpoint, sub) values (?1, ?2)", [
+           endpoint,
+           sub
+         ]) do
       {:ok, _, _, _} -> :ok
       other -> other
     end
   end
 
-  def del(sub) do
-    sub = Jason.encode!(sub)
-
-    case Exqlite.Basic.exec(conn(), "delete from subs where sub = (?1)", [sub]) do
+  def del(%{"endpoint" => endpoint}) when is_binary(endpoint) and endpoint != "" do
+    case Exqlite.Basic.exec(conn(), "delete from subs2 where endpoint = ?1", [endpoint]) do
       {:ok, _, _, _} -> :ok
       other -> other
     end
   end
 
-  def one(sub, title, icon), do: push(sub, message(title, icon))
+  def del(_sub), do: {:error, :noendpoint}
+
+  def one(sub, title, icon) do
+    msg = message(title, icon)
+    spawn(fn -> push(sub, msg) end)
+    :ok
+  end
 
   def all(title, icon) do
     msg = message(title, icon)
 
-    case Exqlite.Basic.exec(conn(), "select sub from subs") do
+    case Exqlite.Basic.exec(conn(), "select sub from subs2") do
       {:ok, _, %{rows: rows}, _} ->
-        for [sub] <- rows, do: push(Jason.decode!(sub), msg)
+        # one process per send, so one failure does not stop the rest
+        for [sub] <- rows do
+          spawn(fn -> push(Jason.decode!(sub), msg) end)
+        end
+
+        :ok
 
       other ->
         other
