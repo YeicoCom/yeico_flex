@@ -36,6 +36,7 @@ defmodule Flex.Login do
         referer = Base.decode16!(params["to"] || "2F")
         socket = assign(socket, applet_css: props[:applet_css] || "/applets/#{applet}.css")
         socket = assign(socket, applet_js: props[:applet_js] || "/applets/#{applet}.js")
+        socket = assign(socket, applet_manifest: props[:manifest])
         socket = assign(socket, page_suffix: props[:page_suffix] || " · Flex")
         socket = assign(socket, page_title: props[:page_title] || "Login")
         socket = assign(socket, applet_args: props[:applet_args])
