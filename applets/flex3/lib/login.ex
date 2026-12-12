@@ -11,7 +11,7 @@ defmodule Flex.Login do
     ~H"""
     <div id="gauth_main" phx-hook="Gauth" class="flex flex-col items-center justify-center h-screen gap-2 bg-base-300">
       <div id="gauth_panel" class="flex flex-col items-center justify-center px-24 py-8 rounded bg-base-100 text-base-content">
-        <img :if={@logo} src={@logo} class="w-[4em] grayscale"/>
+        <img :if={@logo} src={@logo} class={@logo_class}/>
         <div :if={@label} class="text-3xl">{@label}</div>
         <div id="gauth_button_panel" phx-update="ignore" class="flex flex-col items-center justify-center pt-2">
           <div id="g_id_onload" data-auto_prompt="false" data-callback="gauthHandleResponse" data-client_id={@client_id}/>
@@ -44,6 +44,7 @@ defmodule Flex.Login do
         socket = assign(socket, applet_args: props[:applet_args])
         state = Map.put(state, :glogo, props[:glogo] || "/applets/#{applet}/gauth.svg")
         state = Map.put(state, :logo, props[:logo] || "/applets/logo.svg")
+        state = Map.put(state, :logo_class, props[:logo_class] || "w-[4em] grayscale")
         state = Map.put(state, :label, props[:label] || "Flex")
         state = Map.put(state, :client_id, Flex.Gauth.client_id())
         state = Map.put(state, :referer, referer)
