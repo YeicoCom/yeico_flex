@@ -1,0 +1,71 @@
+# Fixme
+
+## Bugs, flaky code, and tech debt
+
+- [ ] Vapid SQLite connection is not reopened. It is a NIF resource kept in `:persistent_term`. A later failure does not call `open` again, and the ready flag is already set.
+  - When that happens:
+    - `@home/<name>.db3` is deleted or replaced while the backend node stays up. SQLite keeps the old inode, so the connection never opens the new path.
+    - I/O on that file keeps failing, such as a removed disk or a database SQLite reports as corrupt. Later `add`, `del`, and `all` keep returning that error.
+  - A failed `open` at startup crashes the script, and the backend starts the node again.
+  - One `exec` error, such as a busy database or a bad value, leaves the same connection usable.
+- [x] Vapid stores `keys.auth` in plaintext in `subs2.sub`. `sub` is AES-256-GCM ciphertext. The key is HKDF-SHA256 of the VAPID private key with info `subs2`. The endpoint column stays plaintext.
+  - `keys.auth` is not derived from the VAPID key. The browser creates it for that subscription. The subscription is granted for one application server key, so another VAPID key cannot use the same endpoint.
+  - Lost VAPID keys mean every user has to subscribe again, even when `keys.auth` is not encrypted with that private key. Pushes have to be signed with the matching private key.
+  - A VAPID key change does not wake the worker. `sameKey` runs when Enable subscribes. A different public key unsubscribes the old subscription and posts the old and new endpoints to open pages. `recover` does not compare keys, so a user who never clicks Enable keeps the old endpoint.
+  - The database is `@home/<name>.db3` and the secret is `applets/secret` under that same home, often a symlink to `~/.secret`. A copy that includes both can decrypt `keys.auth`. The encryption only stops a copy of the database file by itself.
+
+- [ ] UI toolkit
+- [ ] ISA101 widgets
+- [ ] OPC-UA server/client service
+- [ ] Barcode/QR fonts
+- [ ] Service dependencies
+- [ ] Modbus integer 32 encodings
+- [ ] Live screen panel align prop
+- [ ] Live screen @scope styling
+- [ ] Live screen class vs style priority
+- [ ] Live screen on escape logout
+- [ ] Live screen tailwind @apply
+- [ ] Elixir backend service
+- [ ] Elixir script service
+- [ ] visible? beam hang/crash
+- [ ] custom exo/7segment fonts
+- [ ] extensible css (from parent project)
+- [ ] extensible js (from parent project)
+- [ ] Browser service
+- [ ] Live screen modal customizable style
+- [ ] Live screen login customizable style
+- [ ] Live screen dark/light themes
+- [ ] Wrapper for logging from render for module defined widget fun
+- [x] ui: modal
+- [x] ui: hero link
+- [x] ui: div link
+- [x] ui: a link
+- [x] ui: a button
+- [x] Non expiring logout url (1000 years)
+- [x] Apply inert when modal
+- [x] Live screen google auth
+- [x] Modal close callback event in same widget fun
+- [-] Global logger to avoid wrapping: wrap at the point of definition for accurate stacktraces
+- [x] Live screen modal
+- [x] Module based reactors
+- [x] Logic/screen any point key
+- [x] Live screen shared state between funs
+- [x] Live screen fixed password
+- [x] Live screen service
+- [-] Modbus device pulse point
+- [-] Observable map service
+- [x] Modbus device point add
+- [x] Reactive logic error handling
+- [x] Reactive logic service
+- [-] Modbus device point publish
+- [-] Modbus point value timestamp
+- [x] Modbus device point check
+- [x] Modbus device service
+- [x] Modbus session with command syntax
+- [x] Modbus master session
+- [x] Modbus slave service
+- [x] Recheck config before run
+- [x] Compiler gets stuck on macro errors
+- [x] Compiler loads stalled source code
+- [x] Wait for previous cleanup
+- [x] Check testing

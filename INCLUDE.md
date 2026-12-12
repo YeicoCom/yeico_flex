@@ -482,7 +482,7 @@ Api.sleep()
 | `one(sub, title, icon, node \\ :vapid@localhost)` | post the send on its own process. Returns `:ok` |
 | `all(title, icon, node \\ :vapid@localhost)` | post one process per subscription. Returns `:ok` |
 
-Subscriptions are rows in the SQLite file `Terminal.fpath("@home/<name>.db3")` on the applet node (the backend calls `fpath` over RPC). The primary key is the push endpoint, and the row stores the subscription JSON. The payload is encrypted with `aes128gcm`. A push service `404` or `410` deletes that endpoint. On `pushsubscriptionchange` the worker resubscribes when the browser did not, then posts the old and new subscriptions to open pages. The page deletes the old endpoint and stores the new subscription. A worker that replaces the subscription because the VAPID key changed posts the same message.
+Subscriptions are rows in the SQLite file `Terminal.fpath("@home/<name>.db3")` on the applet node (the backend calls `fpath` over RPC). The primary key is the push endpoint. `sub` is the subscription JSON encrypted with AES-256-GCM. The key is HKDF-SHA256 of the VAPID private key with info `subs2`. The endpoint column stays plaintext. The payload is encrypted with `aes128gcm`. A push service `404` or `410` deletes that endpoint. On `pushsubscriptionchange` the worker resubscribes when the browser did not, then posts the old and new subscriptions to open pages. The page deletes the old endpoint and stores the new subscription. A worker that replaces the subscription because the VAPID key changed posts the same message.
 
 ## Login and the kiosk browser
 

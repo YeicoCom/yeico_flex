@@ -27,11 +27,26 @@ Application.put_env(:web_push, :vapid,
 prefix = Api.var("VAPID_PREFIX")
 :persistent_term.put(:vapid_conn, conn)
 
+# HKDF-SHA256 (RFC 5869), info "subs2", one block. This OTP has no :crypto.hkdf.
+hkdf = fn ikm, info ->
+  salt = <<0::256>>
+  prk = :crypto.mac(:hmac, :sha256, salt, ikm)
+  :crypto.mac(:hmac, :sha256, prk, info <> <<1>>)
+end
+
+key =
+  Api.var("VAPID_PRIVKEY")
+  |> String.trim()
+  |> String.trim_trailing("=")
+  |> Base.url_decode64!(padding: false)
+  |> then(&hkdf.(&1, "subs2"))
+
 defmodule Exports do
   @prefix prefix
+  @key key
 
   def add(%{"endpoint" => endpoint} = sub) when is_binary(endpoint) and endpoint != "" do
-    sub = Jason.encode!(sub)
+    sub = seal(endpoint, Jason.encode!(sub))
 
     case Exqlite.Basic.exec(conn(), "insert or replace into subs2 (endpoint, sub) values (?1, ?2)", [
            endpoint,
@@ -60,11 +75,11 @@ defmodule Exports do
   def all(title, icon) do
     msg = message(title, icon)
 
-    case Exqlite.Basic.exec(conn(), "select sub from subs2") do
+    case Exqlite.Basic.exec(conn(), "select endpoint, sub from subs2") do
       {:ok, _, %{rows: rows}, _} ->
         # one process per send, so one failure does not stop the rest
-        for [sub] <- rows do
-          spawn(fn -> push(Jason.decode!(sub), msg) end)
+        for [endpoint, sub] <- rows do
+          spawn(fn -> push(Jason.decode!(open(endpoint, sub)), msg) end)
         end
 
         :ok
@@ -75,6 +90,20 @@ defmodule Exports do
   end
 
   defp conn, do: :persistent_term.get(:vapid_conn)
+
+  defp seal(endpoint, json) do
+    iv = :crypto.strong_rand_bytes(12)
+    {cipher, tag} = :crypto.crypto_one_time_aead(:aes_256_gcm, @key, iv, json, endpoint, true)
+    Base.encode64(iv <> tag <> cipher)
+  end
+
+  # rows written before encryption are still plain JSON
+  defp open(_endpoint, "{" <> _ = json), do: json
+
+  defp open(endpoint, stored) do
+    <<iv::binary-size(12), tag::binary-size(16), cipher::binary>> = Base.decode64!(stored)
+    :crypto.crypto_one_time_aead(:aes_256_gcm, @key, iv, cipher, endpoint, tag, false)
+  end
 
   defp message(title, icon) do
     %{title: title, options: %{icon: "#{@prefix}/#{icon}.png"}}
