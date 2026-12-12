@@ -23,37 +23,3 @@ body {
 control view wraps the render function with a <div data-phx-main ...
  */
 [data-phx-main] {}
-
-@layer components {
-    .flex-input {
-        @apply daisy-input daisy-input-bordered;
-    }
-
-    .flex-select {
-        @apply daisy-select daisy-select-bordered;
-    }
-
-    .flex-select[size]:not([size="1"]) {
-        @apply h-auto min-h-0 py-4
-    }
-
-    .flex-textarea {
-        @apply daisy-textarea daisy-textarea-bordered;
-    }
-
-    .flex-radio {
-        @apply daisy-radio;
-    }
-
-    .flex-checkbox {
-        @apply daisy-checkbox;
-    }
-
-    .flex-button {
-        @apply daisy-btn;
-    }
-
-    .flex-link {
-        @apply daisy-link daisy-link-hover inline-flex items-center;
-    }
-}
