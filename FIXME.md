@@ -8,7 +8,7 @@
     - I/O on that file keeps failing, such as a removed disk or a database SQLite reports as corrupt. Later `add`, `del`, and `all` keep returning that error.
   - A failed `open` at startup crashes the script, and the backend starts the node again.
   - One `exec` error, such as a busy database or a bad value, leaves the same connection usable.
-- [x] Vapid stores `keys.auth` in plaintext in `subs2.sub`. `sub` is AES-256-GCM ciphertext. The key is HKDF-SHA256 of the VAPID private key with info `subs2`. The endpoint column stays plaintext.
+- [x] Vapid stores `keys.auth` in plaintext in `subs3.sub`. `sub` is AES-256-GCM ciphertext. The key is HKDF-SHA256 of the VAPID private key with info `subs3`. The endpoint column stays plaintext.
   - `keys.auth` is not derived from the VAPID key. The browser creates it for that subscription. The subscription is granted for one application server key, so another VAPID key cannot use the same endpoint.
   - Lost VAPID keys mean every user has to subscribe again, even when `keys.auth` is not encrypted with that private key. Pushes have to be signed with the matching private key.
   - A VAPID key change does not wake the worker. `sameKey` runs when Enable subscribes. A different public key unsubscribes the old subscription and posts the old and new endpoints to open pages. `recover` does not compare keys, so a user who never clicks Enable keeps the old endpoint.
