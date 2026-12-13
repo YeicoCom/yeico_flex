@@ -39,6 +39,7 @@ defmodule Flex.Login do
         socket = assign(socket, applet_manifest: props[:manifest])
         socket = assign(socket, favicon_url: props[:favicon])
         socket = assign(socket, favicon_type: props[:favicon_type])
+        socket = assign(socket, apple_touch_icon: props[:apple_touch_icon])
         socket = assign(socket, page_suffix: props[:page_suffix] || " · Flex")
         socket = assign(socket, page_title: props[:page_title] || "Login")
         socket = assign(socket, applet_args: props[:applet_args])
