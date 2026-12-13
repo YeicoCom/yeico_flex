@@ -20,6 +20,18 @@ body {
 }
 
 /*
+Daisy scales a button only on :active:hover and :active:focus.
+A touch press is :active without :hover, so the button never moves.
+*/
+@media (prefers-reduced-motion: no-preference) {
+    .daisy-btn:active {
+        animation: button-pop 0s ease-out;
+        transform: scale(var(--btn-focus-scale, 0.95));
+        transition-duration: 70ms;
+    }
+}
+
+/*
 control view wraps the render function with a <div data-phx-main ...
  */
 [data-phx-main] {}
