@@ -93,7 +93,7 @@ Assets, built by the CLI from `applets/flex3/package.json`, `css/applet.css`, an
 | `applets/static/flex3.css` | `/applets/flex3.css` |
 | `applets/static/flex3.js` | `/applets/flex3.js` |
 
-DaisyUI classes are prefixed `daisy-` (`daisy-btn`, `daisy-modal`). Heroicons are `hero-<name>`, `hero-<name>-solid`, `hero-<name>-mini`, `hero-<name>-micro`. The JS bundle starts a LiveSocket on `/live` and registers hooks `Copy`, `Focus`, `Form`, `Gauth`, `History`, `Keypad`, `Resize`, `Scroll`, `Spark`, `Theme`, `Vapid`. The socket params include `width`, `height`, `tzoffset`, `tzname`, `locale`, `href`. `LiveScreen` copies `tzoffset` into shared state. The topbar color is the `barco` field of `applet_args`, default `#84cc16`.
+DaisyUI classes are prefixed `daisy-` (`daisy-btn`, `daisy-modal`). Heroicons are `hero-<name>`, `hero-<name>-solid`, `hero-<name>-mini`, `hero-<name>-micro`. The JS bundle starts a LiveSocket on `/live` and registers hooks `Copy`, `Focus`, `Form`, `Gauth`, `History`, `Keypad`, `Reboot`, `Resize`, `Scroll`, `Spark`, `Theme`, `Vapid`. `Reboot` reloads the page from `reconnected`, so a dropped socket loads a fresh document instead of rejoining the old LiveView. The socket params include `width`, `height`, `tzoffset`, `tzname`, `locale`, `href`. `LiveScreen` copies `tzoffset` into shared state. The topbar color is the `barco` field of `applet_args`, default `#84cc16`.
 
 `Flex.build/0` is the directory of the `Flex` beam (`applets/flex3/_build`). Backend nodes are started with `-pa` that directory so they can `use Flex.Backend`. `Flex.dir(:entry)` is `Api.path/1` of the entry route's basename.
 

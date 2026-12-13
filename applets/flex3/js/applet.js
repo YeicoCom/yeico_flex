@@ -10,6 +10,7 @@ import Form from "./form"
 import Gauth from "./gauth"
 import History from "./history"
 import Keypad from "./keypad"
+import Reboot from "./reboot"
 import Resize from "./resize"
 import Scroll from "./scroll"
 import Spark from "./spark"
@@ -27,6 +28,7 @@ const hooks = {
     Gauth,
     History,
     Keypad,
+    Reboot,
     Resize,
     Scroll,
     Spark,
