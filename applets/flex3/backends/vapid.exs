@@ -72,6 +72,10 @@ defmodule Exports do
     :ok
   end
 
+  def one_sync(sub, title, icon) do
+    push(sub, message(title, icon))
+  end
+
   def all(title, icon) do
     msg = message(title, icon)
 
