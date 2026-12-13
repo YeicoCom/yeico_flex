@@ -20,16 +20,16 @@ defmodule Flex.Vapid do
     :rpc.call(node, Exports, :del, [sub])
   end
 
-  def one(sub, title, icon, node \\ :vapid@localhost) do
-    :rpc.call(node, Exports, :one, [sub, title, icon])
+  def one(sub, title, body, icon, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :one, [sub, title, body, icon])
   end
 
-  def one_sync(sub, title, icon, node \\ :vapid@localhost) do
-    :rpc.call(node, Exports, :one_sync, [sub, title, icon])
+  def one_sync(sub, title, body, icon, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :one_sync, [sub, title, body, icon])
   end
 
-  def all(title, icon, node \\ :vapid@localhost) do
-    :rpc.call(node, Exports, :all, [title, icon])
+  def all(title, body, icon, node \\ :vapid@localhost) do
+    :rpc.call(node, Exports, :all, [title, body, icon])
   end
 
   defp load_config(path) do

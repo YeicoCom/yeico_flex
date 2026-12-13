@@ -71,18 +71,18 @@ defmodule Exports do
 
   def del(_sub), do: {:error, :noendpoint}
 
-  def one(sub, title, icon) do
-    msg = message(title, icon)
+  def one(sub, title, body, icon) do
+    msg = message(title, body, icon)
     spawn(fn -> push(sub, msg) end)
     :ok
   end
 
-  def one_sync(sub, title, icon) do
-    push(sub, message(title, icon))
+  def one_sync(sub, title, body, icon) do
+    push(sub, message(title, body, icon))
   end
 
-  def all(title, icon) do
-    msg = message(title, icon)
+  def all(title, body, icon) do
+    msg = message(title, body, icon)
 
     case Exqlite.Basic.exec(conn(), "select endpoint, sub from subs3") do
       {:ok, _, %{rows: rows}, _} ->
@@ -111,8 +111,8 @@ defmodule Exports do
     :crypto.crypto_one_time_aead(:aes_256_gcm, @key, iv, cipher, endpoint, tag, false)
   end
 
-  defp message(title, icon) do
-    %{title: title, options: %{icon: "#{@prefix}/#{icon}.png"}}
+  defp message(title, body, icon) do
+    %{title: title, options: %{body: body, icon: "#{@prefix}/#{icon}.png"}}
   end
 
   defp push(nil, _msg), do: {:error, :nosub}

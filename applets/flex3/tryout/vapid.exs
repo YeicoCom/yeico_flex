@@ -63,7 +63,7 @@ handler = fn
 
   {:event, socket, state = %{sub: sub}, event = "click:test", params} when not is_nil(sub) ->
     Log.trace(event: path, event: event, params: params)
-    Flex.Vapid.one(sub, "Testing 1,2,3", "gray")
+    Flex.Vapid.one(sub, "Testing 1,2,3", "Hello", "gray")
     {socket, state}
 
   {:event, socket, state = %{sub: sub}, event = "click:disable", params} ->
