@@ -24,12 +24,16 @@ defmodule Flex.Login do
             </div>
           </div>
         </div>
+        <button type="button" phx-click="identity:start" class="daisy-btn daisy-btn-outline daisy-btn-sm mt-2 h-10 px-5 flex flex-nowrap items-center justify-center gap-1 hover:border-current hover:bg-transparent hover:text-base-content">
+          <img src="/applets/logo.svg" alt="" class="w-[1.5em] grayscale"/>
+          <div class="text-nowrap text-sm">Sign in with Yeico</div>
+        </button>
       </div>
     </div>
     """
   end
 
-  def handler(_path, props) do
+  def handler(path, props) do
     fn
       {:mount, socket = %{assigns: %{params: params}}, state} ->
         applet = props[:applet_name] || "flex3"
@@ -49,10 +53,16 @@ defmodule Flex.Login do
         state = Map.put(state, :label, props[:label] || "Flex")
         state = Map.put(state, :client_id, Flex.Gauth.client_id())
         state = Map.put(state, :referer, referer)
+        state = Map.put(state, :path, path)
+        state = Map.put(state, :base, nil)
+        state = Map.put(state, :identity_issuer, props[:identity_issuer] || Flex.Identity.issuer())
+        state = Map.put(state, :identity_name, props[:identity_name] || Flex.Identity.client_name())
+        state = Map.put(state, :done?, false)
         {socket, state}
 
-      {:params, socket, state, _params, _uri} ->
-        {socket, state}
+      {:params, socket, state, params, uri} ->
+        state = %{state | base: Flex.Identity.base(uri) || state.base}
+        returned(socket, state, params)
 
       {:render, _assigns, state} ->
         render(state)
@@ -60,6 +70,12 @@ defmodule Flex.Login do
       {:event, socket, state = %{referer: referer, client_id: client_id}, "gauth:auth", params} ->
         socket = Flex.Gauth.push_login(socket, referer, client_id, params)
         {socket, state}
+
+      {:event, socket, state, "identity:start", _params} ->
+        case Flex.Identity.start(socket, state) do
+          {:ok, socket} -> {socket, state}
+          {:error, _message} -> {socket, state}
+        end
 
       {:event, socket, state, _event, _params} ->
         {socket, state}
@@ -74,5 +90,34 @@ defmodule Flex.Login do
 
   def register(path, props \\ %{}) do
     Terminal.view(path, handler(path, props))
+  end
+
+  # Identity sends the browser back to this login, `to` included. This mount
+  # reads `to` the same way a fresh visit does, then `/put` returns to the caller.
+  defp returned(socket, %{done?: true} = state, _params), do: {socket, state}
+
+  defp returned(socket, %{base: base, path: path, referer: dest, identity_issuer: issuer} = state, %{
+         "code" => code,
+         "state" => oauth_state
+       })
+       when is_binary(base) and is_binary(code) and is_binary(oauth_state) and socket.assigns.connected? do
+    redirect_uri = Flex.Identity.redirect_uri(base, path, dest)
+
+    case Flex.Identity.parts(oauth_state) do
+      {verifier, client_id} ->
+        case Flex.Identity.finish(code, verifier, redirect_uri, issuer, client_id, dest) do
+          {:ok, url} -> {redirect(socket, to: url), %{state | done?: true}}
+          {:error, _message} -> {redirect(socket, to: again(path, dest)), %{state | done?: true}}
+        end
+
+      nil ->
+        {redirect(socket, to: again(path, dest)), %{state | done?: true}}
+    end
+  end
+
+  defp returned(socket, state, _params), do: {socket, state}
+
+  defp again(path, dest) do
+    path <> "?" <> URI.encode_query(%{"to" => Base.encode16(dest || "/")})
   end
 end
