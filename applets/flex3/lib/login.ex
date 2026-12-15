@@ -25,7 +25,7 @@ defmodule Flex.Login do
           </div>
         </div>
         <button type="button" phx-click="identity:start" class="daisy-btn daisy-btn-outline daisy-btn-sm mt-2 h-10 px-5 flex flex-nowrap items-center justify-center gap-1 hover:border-current hover:bg-transparent hover:text-base-content">
-          <img src="/applets/logo.svg" alt="" class="w-[1.5em] grayscale"/>
+          <img src="/applets/yeico.svg" alt="" class="w-[1.5em] grayscale"/>
           <div class="text-nowrap text-sm">Sign in with Yeico</div>
         </button>
       </div>
@@ -48,7 +48,7 @@ defmodule Flex.Login do
         socket = assign(socket, page_title: props[:page_title] || "Login")
         socket = assign(socket, applet_args: props[:applet_args])
         state = Map.put(state, :glogo, props[:glogo] || "/applets/#{applet}/gauth.svg")
-        state = Map.put(state, :logo, props[:logo] || "/applets/logo.svg")
+        state = Map.put(state, :logo, props[:logo] || "/applets/yeico.svg")
         state = Map.put(state, :logo_class, props[:logo_class] || "w-[4em] grayscale")
         state = Map.put(state, :label, props[:label] || "Flex")
         state = Map.put(state, :client_id, Flex.Gauth.client_id())

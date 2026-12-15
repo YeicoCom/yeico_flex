@@ -30,7 +30,7 @@ Flex.LiveScreen.new()
       <div class="h-[400px]"/>
       <div class="bg-base-200 w-[800px] h-[40px] px-[6px] flex flex-cols items-center">
         <div class="w-full text-[20px] flex items-center">
-          <img src="/applets/logo.svg" class="h-[28px] pe-4 grayscale">
+          <img src="/applets/yeico.svg" class="h-[28px] pe-4 grayscale">
           <div :for={menu <- 0..2} class={["px-3 py-2 cursor-pointer rounded", @inputs.menu==menu && "bg-neutral text-neutral-content"]}
             phx-click="click:menu" phx-value-index={@index} phx-value-menu={menu}>{"Menu#{menu}"}</div>
           <div class="grow"/>
