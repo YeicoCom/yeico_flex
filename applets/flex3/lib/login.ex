@@ -24,7 +24,7 @@ defmodule Flex.Login do
             </div>
           </div>
         </div>
-        <button type="button" phx-click="identity:start" class="daisy-btn daisy-btn-outline daisy-btn-sm mt-2 h-10 px-5 flex flex-nowrap items-center justify-center gap-1 hover:border-current hover:bg-transparent hover:text-base-content">
+        <button :if={@identity} type="button" phx-click="identity:start" class="daisy-btn daisy-btn-outline daisy-btn-sm mt-2 h-10 px-5 flex flex-nowrap items-center justify-center gap-1 hover:border-current hover:bg-transparent hover:text-base-content">
           <img src="/applets/flex3/yeico.svg" alt="" class="w-[1.5em] grayscale"/>
           <div class="text-nowrap text-sm">Sign in with Yeico</div>
         </button>
@@ -55,6 +55,7 @@ defmodule Flex.Login do
         state = Map.put(state, :referer, referer)
         state = Map.put(state, :path, path)
         state = Map.put(state, :base, nil)
+        state = Map.put(state, :identity, props[:identity] != false)
         state = Map.put(state, :identity_issuer, props[:identity_issuer] || Flex.Identity.issuer())
         state = Map.put(state, :identity_name, props[:identity_name] || Flex.Identity.client_name())
         state = Map.put(state, :done?, false)
@@ -71,7 +72,7 @@ defmodule Flex.Login do
         socket = Flex.Gauth.push_login(socket, referer, client_id, params)
         {socket, state}
 
-      {:event, socket, state, "identity:start", _params} ->
+      {:event, socket, state = %{identity: true}, "identity:start", _params} ->
         case Flex.Identity.start(socket, state) do
           {:ok, socket} -> {socket, state}
           {:error, _message} -> {socket, state}
@@ -96,7 +97,7 @@ defmodule Flex.Login do
   # reads `to` the same way a fresh visit does, then `/put` returns to the caller.
   defp returned(socket, %{done?: true} = state, _params), do: {socket, state}
 
-  defp returned(socket, %{base: base, path: path, referer: dest, identity_issuer: issuer} = state, %{
+  defp returned(socket, %{identity: true, base: base, path: path, referer: dest, identity_issuer: issuer} = state, %{
          "code" => code,
          "state" => oauth_state
        })
